@@ -1,0 +1,434 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Konuşma Konusu Kurası</title>
+<meta name="claude:search" content="Lise sınıfları için konuşma konusu kura çarkı. Öğretmen sınıfı seçer, sıradaki öğrenci için çarkı çevirir, çıkan konu öğrenciye yazılır. Aynı sınıfta konu tekrar etmez, konular sınıflar arasında dengeli dağılır. Çekiliş çarkı, konu dağıtımı sayfası.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<style>
+/* plan: koyu lacivert zemin, amber vurgu, giriş ekranında 4 sınıf kartı, sınıf ekranında sol liste + orta çark */
+:root{--bg:#0b1220;--bg2:#131c33;--panel:rgba(255,255,255,.045);--line:rgba(255,255,255,.1);--ink:#f1f5f9;--muted:#94a3b8;--acc:#f5b40a;--acc2:#6366f1;--ok:#34d399;--danger:#f87171}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{margin:0;color:var(--ink);font-family:Inter,system-ui,sans-serif;background:radial-gradient(1100px 700px at 15% -10%,#1e2a5a 0%,transparent 60%),radial-gradient(900px 600px at 110% 110%,#3b1d5e 0%,transparent 55%),linear-gradient(160deg,var(--bg),var(--bg2));-webkit-font-smoothing:antialiased}
+button{font:inherit;cursor:pointer}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.top{display:flex;align-items:center;justify-content:space-between;padding:16px 28px;gap:12px;border-bottom:1px solid var(--line);backdrop-filter:blur(10px)}
+.brand{display:flex;align-items:center;gap:12px;font-weight:800;font-size:1.15rem;letter-spacing:-.01em}
+.brand .logo{width:38px;height:38px;border-radius:11px;background:linear-gradient(135deg,var(--acc),#f97316);display:grid;place-items:center;color:#0b1220;font-size:1.2rem}
+.brand small{display:block;font-weight:500;color:var(--muted);font-size:.78rem;letter-spacing:.02em}
+.topR{display:flex;gap:8px;align-items:center}
+.pill{border:1px solid var(--line);background:var(--panel);color:var(--ink);padding:9px 16px;border-radius:999px;font-weight:600;font-size:.92rem}
+.pill:hover{background:rgba(255,255,255,.1)}
+.pill.ghost{border-color:transparent;color:var(--muted)}
+</style>
+<header class="top">
+  <div class="brand"><div class="logo">🎓</div><div>Konuşma Konusu Kurası<small>Türk Dili ve Edebiyatı</small></div></div>
+  <div class="topR">
+    <button class="pill ghost" id="toHome" hidden>← Sınıflar</button>
+    <button class="pill" id="openOverview">📊 Genel dağılım</button>
+  </div>
+</header>
+
+<style>
+.home{max-width:1100px;margin:0 auto;padding:44px 24px 60px}
+.home h1{font-size:clamp(1.6rem,3.4vw,2.4rem);margin:0 0 6px;letter-spacing:-.02em}
+.home p{color:var(--muted);margin:0 0 28px;font-size:1.05rem}
+.cards{display:grid;grid-template-columns:repeat(4,1fr);gap:18px}
+@media(max-width:900px){.cards{grid-template-columns:repeat(2,1fr)}}
+.ccard{position:relative;border:1px solid var(--line);background:var(--panel);border-radius:22px;padding:26px 22px;text-align:left;color:var(--ink);transition:transform .15s,border-color .15s;overflow:hidden}
+.ccard:hover{transform:translateY(-3px);border-color:rgba(245,180,10,.6)}
+.ccard .num{font-size:3.4rem;font-weight:800;letter-spacing:-.04em;line-height:1}
+.ccard .num span{font-size:1.1rem;font-weight:600;color:var(--muted);margin-left:6px;letter-spacing:0}
+.ccard .meta{margin-top:14px;color:var(--muted);font-size:.9rem}
+.ccard .bar{height:6px;background:rgba(255,255,255,.08);border-radius:99px;margin-top:12px;overflow:hidden}
+.ccard .bar i{display:block;height:100%;background:linear-gradient(90deg,var(--acc),#f97316);border-radius:99px}
+.ccard .glow{position:absolute;right:-40px;top:-40px;width:140px;height:140px;border-radius:50%;background:var(--c);opacity:.18;filter:blur(30px)}
+</style>
+<section class="home" id="home">
+  <h1>Sınıfını seç</h1>
+  <p>Her öğrenciye bir konuşma konusu. Aynı sınıfta konu tekrar etmez, 37 konu sınıflar arasında dengeli dağılır.</p>
+  <div class="cards" id="cards"></div>
+</section>
+
+<style>
+.cls{display:grid;grid-template-columns:320px 1fr;gap:0;min-height:calc(100vh - 72px)}
+@media(max-width:860px){.cls{grid-template-columns:1fr}}
+.side{border-right:1px solid var(--line);padding:18px;display:flex;flex-direction:column;gap:12px;max-height:calc(100vh - 72px);overflow:auto}
+.side h2{margin:0;font-size:1rem;display:flex;justify-content:space-between;align-items:center}
+.side h2 span{color:var(--muted);font-weight:500;font-size:.85rem}
+.slist{display:flex;flex-direction:column;gap:6px}
+.stu{display:flex;align-items:center;gap:10px;padding:9px 12px;border-radius:12px;border:1px solid transparent;background:transparent;color:var(--ink);text-align:left;width:100%}
+.stu:hover{background:var(--panel)}
+.stu.cur{border-color:var(--acc);background:rgba(245,180,10,.1)}
+.stu.done{color:var(--muted)}
+.stu .n{width:26px;height:26px;border-radius:8px;display:grid;place-items:center;font-size:.78rem;font-weight:700;background:rgba(255,255,255,.08);flex-shrink:0}
+.stu.done .n{background:var(--ok);color:#052e1f}
+.stu .nm{flex:1;font-weight:600;font-size:.93rem;line-height:1.2}
+.stu .tp{font-size:.74rem;color:var(--muted);font-weight:500;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:200px}
+.sideBtns{display:flex;gap:6px;flex-wrap:wrap;margin-top:auto;padding-top:8px}
+.sideBtns .pill{font-size:.82rem;padding:7px 12px}
+</style>
+<style>
+.stage{display:flex;flex-direction:column;align-items:center;justify-content:center;padding:18px 20px 36px;gap:16px}
+.ctitle{display:flex;align-items:baseline;gap:12px}
+.ctitle h2{margin:0;font-size:1.6rem;letter-spacing:-.02em}
+.ctitle span{color:var(--muted)}
+.who{font-size:clamp(1.1rem,2.4vw,1.6rem);color:var(--muted);min-height:1.5em;text-align:center}
+.who b{color:var(--ink);font-weight:800}
+.wheelWrap{position:relative;width:min(62vh,78vw,560px);aspect-ratio:1}
+canvas.wheel{width:100%;height:100%;display:block;filter:drop-shadow(0 24px 50px rgba(0,0,0,.5))}
+.pointer{position:absolute;top:-8px;left:50%;transform:translateX(-50%);width:0;height:0;border-left:16px solid transparent;border-right:16px solid transparent;border-top:36px solid var(--acc);filter:drop-shadow(0 4px 8px rgba(0,0,0,.6));z-index:2}
+.hub{position:absolute;inset:0;margin:auto;width:24%;height:24%;border-radius:50%;background:linear-gradient(145deg,#ffffff,#cbd5e1);color:#0b1220;font-weight:800;font-size:clamp(.9rem,2.4vw,1.35rem);letter-spacing:.04em;border:none;box-shadow:0 0 0 7px rgba(255,255,255,.12),0 12px 30px rgba(0,0,0,.45);z-index:2;transition:transform .1s}
+.hub:active{transform:scale(.95)}
+.hub:disabled{opacity:.45;cursor:not-allowed}
+.sub{color:var(--muted);font-size:.95rem;text-align:center}
+.skipRow{display:flex;justify-content:center}
+.doneMsg{text-align:center;padding:16px 22px;border:1px solid rgba(52,211,153,.4);background:rgba(52,211,153,.08);border-radius:16px;color:var(--ok);font-weight:600}
+</style>
+<section class="cls" id="cls" hidden>
+  <aside class="side">
+    <h2>Öğrenciler <span id="prog"></span></h2>
+    <div class="slist" id="slist"></div>
+    <div class="sideBtns">
+      <button class="pill" id="openList">📋 Liste</button>
+      <button class="pill" id="xlsCls">📥 Excel</button>
+      <button class="pill" id="undo">↶ Geri al</button>
+      <button class="pill" id="editStu">✎ Düzenle</button>
+      <button class="pill" id="resetCls" style="color:var(--danger)">Sıfırla</button>
+    </div>
+  </aside>
+  <main class="stage">
+    <div class="ctitle"><h2 id="ctitle"></h2><span id="cmeta"></span></div>
+    <div class="who" id="who"></div>
+    <div class="wheelWrap">
+      <div class="pointer"></div>
+      <canvas class="wheel" id="wheel" width="1100" height="1100"></canvas>
+      <button class="hub" id="spin">ÇEVİR</button>
+    </div>
+    <div class="skipRow"><button class="pill" id="skip">Öğrenci yok, sonrakine geç →</button></div>
+    <div class="sub" id="sub"></div>
+    <div class="doneMsg" id="doneMsg" hidden>🎉 Bu sınıfta tüm öğrencilere konu dağıtıldı.</div>
+  </main>
+</section>
+
+<style>
+.ov{position:fixed;inset:0;background:rgba(3,7,18,.72);backdrop-filter:blur(8px);display:grid;place-items:center;padding:16px;z-index:20;opacity:0;pointer-events:none;transition:opacity .2s}
+.ov.show{opacity:1;pointer-events:auto}
+.panel{width:min(100%,820px);max-height:90vh;overflow:auto;background:#0f172a;border:1px solid var(--line);border-radius:22px;padding:24px;box-shadow:0 40px 100px rgba(0,0,0,.6)}
+.panel h3{margin:0 0 14px;font-size:1.15rem}
+.acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:18px;align-items:center}
+.btn{border:1px solid var(--line);background:var(--panel);color:var(--ink);padding:11px 18px;border-radius:12px;font-weight:600}
+.btn.primary{background:linear-gradient(135deg,var(--acc),#f97316);border:none;color:#0b1220}
+.btn.danger{color:var(--danger)}
+textarea{width:100%;min-height:260px;border:1px solid var(--line);border-radius:12px;padding:12px;font:inherit;background:rgba(255,255,255,.04);color:var(--ink);resize:vertical}
+.result{text-align:center;padding:40px 30px}
+.result .tag{color:var(--muted);font-size:.85rem;letter-spacing:.14em;text-transform:uppercase;font-weight:700}
+.result .nm{color:var(--acc);font-weight:800;font-size:clamp(1.3rem,3vw,1.9rem);margin-top:10px}
+.result .no{display:inline-block;margin:18px 0 10px;background:rgba(255,255,255,.08);border-radius:999px;padding:6px 16px;font-weight:700;color:var(--muted)}
+.result .tx{font-size:clamp(1.3rem,3.2vw,2.1rem);font-weight:700;line-height:1.35;margin:0 auto 26px;max-width:700px;animation:pop .45s cubic-bezier(.2,.9,.3,1.3)}
+@keyframes pop{from{transform:scale(.7);opacity:0}to{transform:scale(1);opacity:1}}
+.confetti{position:fixed;inset:0;pointer-events:none;z-index:25}
+table{width:100%;border-collapse:collapse;font-size:.95rem}
+th,td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+th{color:var(--muted);font-weight:600;font-size:.8rem;letter-spacing:.06em;text-transform:uppercase}
+td.c{color:var(--muted);width:40px}
+.ovw{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:8px}
+.tchip{border:1px solid var(--line);border-radius:10px;padding:8px 10px;font-size:.82rem;display:flex;gap:8px;align-items:flex-start}
+.tchip b{color:var(--acc);flex-shrink:0}
+.tchip .cl{margin-left:auto;color:var(--muted);white-space:nowrap}
+.tchip.zero{opacity:.55}
+</style>
+<div class="ov" id="resultOv"><div class="panel result">
+  <div class="tag">Çıkan konu</div>
+  <div class="nm" id="rName"></div>
+  <div class="no" id="rNo"></div>
+  <div class="tx" id="rText"></div>
+  <div class="acts" style="justify-content:center"><button class="btn primary" id="rNext">Sıradaki öğrenci →</button><button class="btn" id="rUndo">Geri al</button></div>
+</div></div>
+<canvas class="confetti" id="confetti"></canvas>
+
+<div class="ov" id="listOv"><div class="panel">
+  <h3 id="listTitle">Çekilenler</h3>
+  <table><thead><tr><th>#</th><th>Öğrenci</th><th>Konu</th></tr></thead><tbody id="listBody"></tbody></table>
+  <div class="acts"><button class="btn primary" id="xlsList">📥 Excel indir</button><button class="btn" id="copyList">Listeyi kopyala</button><button class="btn" id="printList">Yazdır</button><button class="btn" id="closeList" style="margin-left:auto">Kapat</button></div>
+</div></div>
+
+<div class="ov" id="editOv"><div class="panel">
+  <h3 id="editTitle">Öğrenci listesini düzenle</h3>
+  <p style="color:var(--muted);margin:0 0 10px;font-size:.9rem">Her satıra bir öğrenci. Kaydedince bu sınıfın çekilişleri sıfırlanır.</p>
+  <textarea id="editTa"></textarea>
+  <div class="acts"><button class="btn primary" id="editSave">Kaydet</button><button class="btn" id="editCancel">Vazgeç</button></div>
+</div></div>
+
+<div class="ov" id="confirmOv"><div class="panel" style="max-width:460px">
+  <h3 id="confirmT">Emin misin?</h3>
+  <p style="color:var(--muted);margin:0" id="confirmP"></p>
+  <div class="acts"><button class="btn danger" id="confirmYes">Evet</button><button class="btn" id="confirmNo">Vazgeç</button></div>
+</div></div>
+
+<div class="ov" id="overviewOv"><div class="panel">
+  <h3>Konuların sınıflara dağılımı</h3>
+  <p style="color:var(--muted);margin:0 0 12px;font-size:.9rem" id="ovSummary"></p>
+  <div class="ovw" id="ovGrid"></div>
+  <div class="acts"><button class="btn primary" id="xlsAll">📥 Tüm sınıflar Excel</button><button class="btn danger" id="resetAll">Tüm sınıfları sıfırla</button><button class="btn" id="closeOverview" style="margin-left:auto">Kapat</button></div>
+</div></div>
+
+<script>
+(function(){
+const TOPICS=[
+"\"Adalet mülkün temelidir.\" sözünden ne anlıyorsunuz?",
+"\"İnsan eğitimli ise insandır. Eğitimsiz ise biyolojik varlığının ötesine geçemez.\" sözünü yorumlayınız.",
+"\"Cehalet mutluluktur.\" sözü üzerine bir konuşma yapınız.",
+"Aile ve sevgi kavramlarını ilişkilendiriniz.",
+"Önyargı üzerine bir konuşma yapınız.",
+"\"Yurtta sulh, cihanda sulh.\" sözü ve barışın topluma kazandırdıkları hakkında bir konuşma yapınız.",
+"Zaman kavramı size ne hissettiriyor?",
+"\"Kökü mazide olan âtiyim.\" mısraından hareketle geçmiş, şimdi ve gelecek üzerine bir konuşma yapınız.",
+"\"Sağlıklı zihin sağlıklı bedende bulunur.\" sözünü yorumlayınız.",
+"Teknoloji insan hayatını nasıl kolaylaştırıyor?",
+"\"Azim, dost olunca başarı yoldaş olur.\" sözü size ne düşündürüyor?",
+"Empatiden yoksun bir bireyin toplumsal ilişkileri üzerine bir konuşma yapınız.",
+"Huzur aranır mı, yoksa inşa mı edilir?",
+"İnsanın hayatını değiştiren dönüm noktaları neler olabilir?",
+"Bir milletin tarih boyunca farklı alfabeler kullanmasının nedenleri neler olabilir?",
+"Zekâ ve kendine güven başarıda ne kadar önemlidir?",
+"Cesaretli olmak insanı her zaman kahraman yapar mı?",
+"Kahramanlık anlatan halk hikâyeleri sinema ve dizileri nasıl etkilemiştir?",
+"Size göre saygı nedir? Açıklayınız.",
+"\"Hayalleriniz yürek gücünüzü gösterir.\" sözüne katılıyor musunuz?",
+"İnsanlar hayallerini gerçekleştirmek için neler yapmalıdır?",
+"Bir edebî eserin okunmasında hangi unsurlar etkilidir? Siz bir kitapta hangi özellikleri ararsınız?",
+"İnsanlar kendilerine yapılan hataları affetmekte neden zorlanır? Hata bir yanlış anlamadan doğduysa ne yapmalısınız?",
+"Kitaptan uyarlanan bir film ile kitap arasında ne gibi farklar olur?",
+"\"Bir kitap okudum, hayatım değişti.\" diyen biri ne demek istiyor? Bir kitap gerçekten hayatı değiştirebilir mi?",
+"Çevrenizle ya da ailenizle hangi durumlarda çatışırsınız, çözüme nasıl ulaşırsınız?",
+"Sabırlı olmak insana neler kazandırır? Siz sabırlı mısınız?",
+"Yararlı olanla güzel olan arasında nasıl bir ilişki vardır?",
+"\"Sanat eseri yararlı olmalıdır.\" görüşünü açıklayıp savununuz.",
+"\"Sanat eseri yararlı olmak zorunda değildir.\" görüşünü açıklayıp savununuz.",
+"Edebiyat ve sinema arasındaki ilişki üzerine bir konuşma yapınız.",
+"İnsanların hikâye anlatma ihtiyacı üzerine bir konuşma yapınız.",
+"Eleştirel düşünmenin önemi üzerine bir konuşma yapınız.",
+"Sorumluluk nedir? Bireylere sorumluluk duygusu nasıl ve ne zaman verilmelidir?",
+"Sanatın insanı iyileştirici bir gücü var mıdır?",
+"Türklerin kullandığı alfabeleri tanıtınız.",
+"\"Akıllılar kuşku içindeyken aptallar küstahça kendinden emindir.\" sözü üzerine bir konuşma yapınız."
+];
+const DEFAULT_STUDENTS={
+"9":["Hümeyra Şahin","Serkan Gürbüz","Tuana Karakaya","Esat Kaan Karakaya","Melike Pektaş","Esilay Zümra Çınar","Emine Göktürk","Muhammed Ali Karakuş","Rasim Şahin","Hüsniye Gürbüz","Hamit Sefa Kılıç","Mehmet Hüseyin Avcı","Zeliha Çınar","Adıgüzel Muhammed Yağdıran","Sukeyna Pektaş","Mert Karagülle","İrem Su Özdemir","Ebrar Karakaya","Hayrü Nisa Özdemir","Hilal Kayış","Meryem Karateke","Cansu Ada Tokgöz","Züleyha Kılıç","Aybüke Tokgöz","Tuğba Tekin","Mehtap Özdemir"],
+"10":["Meleksu Karakelle","Ahsen Özdokur","Hasret Özdemir","Esma Nur Şahin","Ecem Naz Özdemir","Meryem Boyraz","İlknur Özdemir","Sıla Özdemir","Şenay Budak","Fadime Kılıç","Atakan Göktürk"],
+"11":["Veli Türkmen","Efe Ataş","Fadime Yıldırım","Hamza Yıldırım","Muhammed Furkan Budak","Şewal Özdemir","Enes Şahin","Bahar Demir","Zeki Eren Tırnaksız","Ebru Şahin"],
+"12":["İlayda Satılmış","Sena Şahin","Hatice Satılmış","Fatih Süleyman Çelik","Emine Boyraz","Gülay Budak","Belinay Özdemir","Mustafa Can Tokgöz","Zeynep Avcı","Yeter Nur Tokgöz"]
+};
+const CLASS_COLORS={"9":"#f5b40a","10":"#34d399","11":"#60a5fa","12":"#f472b6"};
+const COLORS=['#f59e0b','#6366f1','#ec4899','#10b981','#3b82f6','#f97316','#14b8a6','#a855f7','#ef4444','#84cc16','#06b6d4','#eab308'];
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
+
+// ---- veri
+let data={classes:{}};
+function blank(){const o={classes:{}};for(const k of ["9","10","11","12"])o.classes[k]={students:DEFAULT_STUDENTS[k].slice(),assigned:[]};return o}
+function load(){try{const d=JSON.parse(localStorage.getItem('kura_v3')||'null');if(d&&d.classes){data=d;for(const k of ["9","10","11","12"])if(!data.classes[k])data.classes[k]={students:DEFAULT_STUDENTS[k].slice(),assigned:[]};return}}catch(e){}data=blank()}
+function save(){try{localStorage.setItem('kura_v3',JSON.stringify(data))}catch(e){}}
+function usage(){const u=new Array(TOPICS.length).fill(0);for(const k in data.classes)for(const a of data.classes[k].assigned)u[a.t]++;return u}
+function assignedMap(k){const m={};for(const a of data.classes[k].assigned)m[a.s]=a.t;return m}
+function eligible(k){const used=new Set(data.classes[k].assigned.map(a=>a.t));return TOPICS.map((_,i)=>i).filter(i=>!used.has(i))}
+function pickTarget(k){const el=eligible(k);if(!el.length)return null;const u=usage();const mn=Math.min(...el.map(i=>u[i]));const c=el.filter(i=>u[i]===mn);return c[Math.floor(Math.random()*c.length)]}
+
+// ---- giriş
+function renderHome(){
+  const box=$('cards');box.innerHTML='';
+  for(const k of ["9","10","11","12"]){
+    const c=data.classes[k],n=c.students.length,d=c.assigned.length;
+    const b=document.createElement('button');b.className='ccard';b.style.setProperty('--c',CLASS_COLORS[k]);
+    b.innerHTML=`<div class="glow"></div><div class="num">${k}<span>. Sınıf</span></div><div class="meta">${n} öğrenci · ${d} konu dağıtıldı</div><div class="bar"><i style="width:${n?Math.round(d/n*100):0}%"></i></div>`;
+    b.onclick=()=>openClass(k);box.appendChild(b);
+  }
+}
+
+// ---- sınıf
+let cur=null,curStudent=null,angle=0,spinning=false,wheelItems=[];
+function openClass(k){cur=k;curStudent=null;angle=0;$('home').hidden=true;$('cls').hidden=false;$('toHome').hidden=false;renderClass()}
+function goHome(){cur=null;$('cls').hidden=true;$('home').hidden=false;$('toHome').hidden=true;renderHome()}
+function nextUnassigned(){const m=assignedMap(cur);return data.classes[cur].students.find(s=>!(s in m))||null}
+function renderClass(){
+  const c=data.classes[cur],m=assignedMap(cur);
+  if(curStudent===null||curStudent in m||!c.students.includes(curStudent))curStudent=nextUnassigned();
+  $('ctitle').textContent=`${cur}. Sınıf`;
+  $('cmeta').textContent=`${c.students.length} öğrenci`;
+  $('prog').textContent=`${c.assigned.length} / ${c.students.length}`;
+  const list=$('slist');list.innerHTML='';
+  c.students.forEach((s,i)=>{
+    const b=document.createElement('button');b.className='stu'+(s in m?' done':'')+(s===curStudent?' cur':'');
+    b.innerHTML=`<span class="n">${s in m?'✓':i+1}</span><span><div class="nm">${esc(s)}</div>${s in m?`<div class="tp">${m[s]+1}. ${esc(TOPICS[m[s]])}</div>`:''}</span>`;
+    if(!(s in m))b.onclick=()=>{curStudent=s;renderClass()};
+    list.appendChild(b);
+  });
+  wheelItems=eligible(cur);
+  const done=!curStudent;
+  $('doneMsg').hidden=!done;$('skip').hidden=done;
+  $('spin').disabled=done||spinning||!wheelItems.length;
+  $('who').innerHTML=done?'':`Sıradaki öğrenci <b>${esc(curStudent)}</b>`;
+  $('sub').textContent=done?'':`${wheelItems.length} konu çekilebilir · Başka öğrenci için soldan ad seç`;
+  $('undo').disabled=!c.assigned.length;
+  draw();save();
+}
+
+// ---- çark
+const cv=$('wheel'),ctx=cv.getContext('2d');
+function draw(){
+  const n=wheelItems.length,W=cv.width,R=W/2;
+  ctx.clearRect(0,0,W,W);
+  ctx.beginPath();ctx.arc(R,R,R-8,0,Math.PI*2);ctx.fillStyle='#0f172a';ctx.fill();
+  if(!n){ctx.strokeStyle='rgba(255,255,255,.15)';ctx.lineWidth=6;ctx.stroke();return}
+  const seg=Math.PI*2/n;
+  for(let i=0;i<n;i++){
+    const a0=angle+i*seg,a1=a0+seg;
+    ctx.beginPath();ctx.moveTo(R,R);ctx.arc(R,R,R-14,a0,a1);ctx.closePath();
+    ctx.fillStyle=COLORS[i%COLORS.length];ctx.fill();
+    ctx.strokeStyle='rgba(11,18,32,.6)';ctx.lineWidth=n>24?2:3;ctx.stroke();
+    ctx.save();ctx.translate(R,R);ctx.rotate(a0+seg/2);ctx.textAlign='right';ctx.textBaseline='middle';
+    ctx.fillStyle='#fff';ctx.shadowColor='rgba(0,0,0,.6)';ctx.shadowBlur=6;
+    const fs=n>30?30:n>20?36:n>10?44:56;ctx.font=`800 ${fs}px Inter,sans-serif`;
+    ctx.fillText(String(wheelItems[i]+1),R-40,0);ctx.restore();
+  }
+  ctx.beginPath();ctx.arc(R,R,R-8,0,Math.PI*2);ctx.strokeStyle='rgba(255,255,255,.22)';ctx.lineWidth=10;ctx.stroke();
+}
+function spin(){
+  if(spinning||!curStudent||!wheelItems.length)return;
+  const target=pickTarget(cur);if(target===null)return;
+  const idx=wheelItems.indexOf(target);
+  spinning=true;$('spin').disabled=true;
+  const n=wheelItems.length,seg=Math.PI*2/n;
+  const finalAngle=-Math.PI/2-(idx*seg+seg/2);
+  const start=angle;let end=finalAngle-Math.PI*2*(5+Math.floor(Math.random()*3));
+  while(end>start)end-=Math.PI*2;
+  const dur=4500,t0=performance.now(),ease=x=>1-Math.pow(1-x,4);
+  (function frame(now){const p=Math.min(1,(now-t0)/dur);angle=start+(end-start)*ease(p);draw();if(p<1)requestAnimationFrame(frame);else finish(target)})(t0);
+}
+function finish(t){
+  const s=curStudent;
+  data.classes[cur].assigned.push({s,t});
+  spinning=false;curStudent=null;
+  $('rName').textContent=s;$('rNo').textContent=`Konu ${t+1}`;$('rText').textContent=TOPICS[t];
+  $('resultOv').classList.add('show');confetti();renderClass();
+}
+function undo(){
+  const c=data.classes[cur];if(!c.assigned.length)return;
+  const a=c.assigned.pop();curStudent=a.s;$('resultOv').classList.remove('show');renderClass();
+}
+
+// ---- konfeti
+const cc=$('confetti'),cctx=cc.getContext('2d');
+function confetti(){
+  cc.width=innerWidth;cc.height=innerHeight;const parts=[];
+  for(let i=0;i<160;i++)parts.push({x:innerWidth/2,y:innerHeight*0.45,vx:(Math.random()-.5)*20,vy:-Math.random()*18-4,c:COLORS[i%COLORS.length],r:Math.random()*6+3,a:Math.random()*Math.PI,s:Math.random()*.3-.15});
+  let f=0;(function step(){cctx.clearRect(0,0,cc.width,cc.height);parts.forEach(p=>{p.x+=p.vx;p.y+=p.vy;p.vy+=.5;p.vx*=.985;p.a+=p.s;cctx.save();cctx.translate(p.x,p.y);cctx.rotate(p.a);cctx.fillStyle=p.c;cctx.fillRect(-p.r,-p.r/2,p.r*2,p.r);cctx.restore()});if(++f<120)requestAnimationFrame(step);else cctx.clearRect(0,0,cc.width,cc.height)})();
+}
+
+// ---- liste
+function renderList(){
+  const c=data.classes[cur];$('listTitle').textContent=`${cur}. Sınıf · Çekilenler`;
+  const tb=$('listBody');tb.innerHTML='';
+  if(!c.assigned.length)tb.innerHTML='<tr><td colspan="3" style="color:var(--muted)">Henüz çekiliş yapılmadı.</td></tr>';
+  c.assigned.forEach((a,i)=>{const tr=document.createElement('tr');tr.innerHTML=`<td class="c">${i+1}</td><td><b>${esc(a.s)}</b></td><td><span style="color:var(--muted)">${a.t+1}.</span> ${esc(TOPICS[a.t])}</td>`;tb.appendChild(tr)});
+}
+function listText(){return data.classes[cur].assigned.map((a,i)=>`${i+1}. ${a.s} → Konu ${a.t+1}. ${TOPICS[a.t]}`).join('\n')}
+
+// ---- excel
+function classRows(k){
+  const c=data.classes[k],m=assignedMap(k);
+  return c.students.map((s,i)=>({"No":i+1,"Öğrenci":s,"Konu No":s in m?m[s]+1:"","Konu":s in m?TOPICS[m[s]]:"","Durum":s in m?"Çekildi":"Bekliyor"}));
+}
+function sheetOf(k){
+  const ws=XLSX.utils.json_to_sheet(classRows(k));
+  ws['!cols']=[{wch:5},{wch:30},{wch:9},{wch:90},{wch:10}];
+  return ws;
+}
+function dlClass(k){
+  if(typeof XLSX==='undefined')return;
+  const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,sheetOf(k),k+'. Sinif');
+  XLSX.writeFile(wb,`${k}_sinif_konusma_konulari.xlsx`);
+}
+function dlAll(){
+  if(typeof XLSX==='undefined')return;
+  const wb=XLSX.utils.book_new();
+  for(const k of ["9","10","11","12"])XLSX.utils.book_append_sheet(wb,sheetOf(k),k+'. Sinif');
+  const u=usage();const ov=TOPICS.map((t,i)=>({"Konu No":i+1,"Konu":t,"Kaç kez":u[i],"Sınıflar":Object.keys(data.classes).filter(k=>data.classes[k].assigned.some(a=>a.t===i)).map(k=>k+'.').join(' ')}));
+  const ws=XLSX.utils.json_to_sheet(ov);ws['!cols']=[{wch:9},{wch:90},{wch:9},{wch:16}];
+  XLSX.utils.book_append_sheet(wb,ws,'Konu Dagilimi');
+  XLSX.writeFile(wb,'tum_siniflar_konusma_konulari.xlsx');
+}
+function skipStudent(){
+  if(spinning||!curStudent)return;
+  const c=data.classes[cur],m=assignedMap(cur);
+  const i=c.students.indexOf(curStudent);
+  for(let d=1;d<=c.students.length;d++){const s=c.students[(i+d)%c.students.length];if(!(s in m)){curStudent=s;break}}
+  renderClass();
+}
+
+// ---- genel dağılım
+function renderOverview(){
+  const u=usage();const g=$('ovGrid');g.innerHTML='';
+  const byTopic={};for(const k in data.classes)for(const a of data.classes[k].assigned)(byTopic[a.t]=byTopic[a.t]||[]).push(k);
+  TOPICS.forEach((t,i)=>{const d=document.createElement('div');d.className='tchip'+(u[i]?'':' zero');d.innerHTML=`<b>${i+1}</b><span>${esc(t.length>60?t.slice(0,58)+'…':t)}</span><span class="cl">${(byTopic[i]||[]).map(k=>k+'.').join(' ')||'—'}</span>`;g.appendChild(d)});
+  const used=u.filter(x=>x>0).length,total=u.reduce((a,b)=>a+b,0);
+  $('ovSummary').textContent=`${TOPICS.length} konunun ${used} tanesi en az bir öğrenciye verildi · toplam ${total} çekiliş`;
+}
+
+// ---- onay
+let confirmCb=null;
+function ask(title,p,cb){$('confirmT').textContent=title;$('confirmP').textContent=p;confirmCb=cb;$('confirmOv').classList.add('show')}
+$('confirmYes').onclick=()=>{$('confirmOv').classList.remove('show');if(confirmCb)confirmCb();confirmCb=null};
+$('confirmNo').onclick=()=>{$('confirmOv').classList.remove('show');confirmCb=null};
+
+// ---- olaylar
+$('spin').onclick=spin;
+$('rNext').onclick=()=>$('resultOv').classList.remove('show');
+$('rUndo').onclick=undo;$('undo').onclick=undo;
+$('toHome').onclick=goHome;
+$('openList').onclick=()=>{renderList();$('listOv').classList.add('show')};
+$('closeList').onclick=()=>$('listOv').classList.remove('show');
+$('xlsCls').onclick=()=>dlClass(cur);$('xlsList').onclick=()=>dlClass(cur);$('xlsAll').onclick=dlAll;$('skip').onclick=skipStudent;
+$('copyList').onclick=()=>{const t=listText();if(!t)return;try{navigator.clipboard.writeText(t).then(()=>{$('copyList').textContent='Kopyalandı ✓';setTimeout(()=>$('copyList').textContent='Listeyi kopyala',1500)}).catch(()=>{})}catch(e){}};
+$('printList').onclick=()=>{try{window.print()}catch(e){}};
+$('editStu').onclick=()=>{$('editTitle').textContent=`${cur}. Sınıf öğrenci listesi`;$('editTa').value=data.classes[cur].students.join('\n');$('editOv').classList.add('show')};
+$('editCancel').onclick=()=>$('editOv').classList.remove('show');
+$('editSave').onclick=()=>{const l=$('editTa').value.split('\n').map(s=>s.trim()).filter(Boolean);if(!l.length)return;data.classes[cur].students=l;data.classes[cur].assigned=[];curStudent=null;angle=0;$('editOv').classList.remove('show');renderClass()};
+$('resetCls').onclick=()=>ask(`${cur}. Sınıfı sıfırla`,'Bu sınıfın tüm çekilişleri silinecek. Öğrenci listesi kalır.',()=>{data.classes[cur].assigned=[];curStudent=null;angle=0;renderClass()});
+$('openOverview').onclick=()=>{renderOverview();$('overviewOv').classList.add('show')};
+$('closeOverview').onclick=()=>$('overviewOv').classList.remove('show');
+$('resetAll').onclick=()=>ask('Tüm sınıfları sıfırla','Dört sınıfın da çekilişleri silinecek, öğrenci listeleri kalır.',()=>{for(const k in data.classes)data.classes[k].assigned=[];$('overviewOv').classList.remove('show');if(cur)renderClass();else renderHome();save()});
+document.querySelectorAll('.ov').forEach(o=>o.addEventListener('click',e=>{if(e.target===o&&o.id!=='resultOv'&&o.id!=='confirmOv')o.classList.remove('show')}));
+document.addEventListener('keydown',e=>{
+  if(e.code!=='Space'||!cur)return;
+  if(document.activeElement&&document.activeElement.tagName==='TEXTAREA')return;
+  if(document.querySelector('.ov.show:not(#resultOv)'))return;
+  e.preventDefault();
+  if($('resultOv').classList.contains('show'))$('resultOv').classList.remove('show');else spin();
+});
+
+load();renderHome();
+})();
+</script>
+<style media="print">
+header,.side,.stage,.confetti{display:none!important}
+.ov{position:static;opacity:1!important;background:#fff;backdrop-filter:none}
+.ov:not(.show){display:none}
+.panel{box-shadow:none;border:none;background:#fff;color:#000;max-height:none}
+body{background:#fff;color:#000}
+table td,table th{color:#000;border-color:#ccc}
+.acts{display:none}
+</style>
+</body>
+</html>
